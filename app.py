@@ -296,39 +296,63 @@ def delete_transaction(transaction_id):
 @app.route("/customer/balance/<name>", methods=["GET"])
 @require_auth
 def get_balance(name):
-    print("BALANCE REQUEST:", request.owner_id, name)
-    txs = list(transactions.find({
-    "shop_owner_id": request.owner_id,
-    "customer_name": {
-        "$regex": f"^{name.strip()}$",
-        "$options": "i"
+    clean_name = name.strip()
+    print("VOICE NAME:", clean_name)
+
+    query = {
+        "shop_owner_id": request.owner_id,
+        "customer_name": {
+            "$regex": f"^{clean_name}$",
+            "$options": "i"
+        }
     }
-}))
+
+    txs = list(transactions.find(query))
+
+    if not txs:
+        print("BALANCE FOUND: customer not found")
+        return jsonify({"success": False, "message": "Customer not found"}), 404
+
     dues     = sum(t["amount"] for t in txs if t["type"] == "due")
     payments = sum(t["amount"] for t in txs if t["type"] == "payment")
+    balance  = dues - payments
     last     = max((t["date"] for t in txs), default=None)
-    return jsonify({"success": True, "name": name, "balance": dues - payments, "last_date": last})
+
+    print("BALANCE FOUND:", balance)
+
+    return jsonify({"success": True, "name": name, "balance": balance, "last_date": last})
 
 
 @app.route("/customer/history/<name>", methods=["GET"])
 @require_auth
 def get_history(name):
-    txs = list(transactions.find(
-    {
+    clean_name = name.strip()
+    print("VOICE NAME:", clean_name)
+
+    query = {
         "shop_owner_id": request.owner_id,
         "customer_name": {
-            "$regex": f"^{name.strip()}$",
+            "$regex": f"^{clean_name}$",
             "$options": "i"
         }
-    },
-    sort=[("created_at", -1)]
-))
+    }
+
+    txs = list(transactions.find(query, sort=[("created_at", -1)]))
+
+    if not txs:
+        print("BALANCE FOUND: customer not found")
+        return jsonify({"success": False, "message": "Customer not found"}), 404
+
     dues     = sum(t["amount"] for t in txs if t["type"] == "due")
     payments = sum(t["amount"] for t in txs if t["type"] == "payment")
+    balance  = dues - payments
+
+    print("BALANCE FOUND:", balance)
+
     return jsonify({
         "success":      True,
         "name":         name,
-        "balance":      dues - payments,
+        "balance":      balance,
         "transactions": [
             {
                 "id":            str(t["_id"]),
@@ -345,15 +369,57 @@ def get_history(name):
 @app.route("/customer/delete/<name>", methods=["DELETE"])
 @require_auth
 def delete_customer(name):
-    result = transactions.delete_many({"shop_owner_id": request.owner_id, "customer_name": name})
+    clean_name = name.strip()
+    print("VOICE NAME:", clean_name)
+
+    query = {
+        "shop_owner_id": request.owner_id,
+        "customer_name": {
+            "$regex": f"^{clean_name}$",
+            "$options": "i"
+        }
+    }
+
+    existing = list(transactions.find(query))
+    if not existing:
+        print("BALANCE FOUND: customer not found")
+        return jsonify({"success": False, "message": "Customer not found"}), 404
+
+    dues     = sum(t["amount"] for t in existing if t["type"] == "due")
+    payments = sum(t["amount"] for t in existing if t["type"] == "payment")
+    balance  = dues - payments
+    print("BALANCE FOUND:", balance)
+
+    result = transactions.delete_many(query)
     return jsonify({"success": True, "deleted": result.deleted_count})
 
 
 @app.route("/customer/close/<name>", methods=["DELETE"])
 @require_auth
 def close_account(name):
-    result = transactions.delete_many({"shop_owner_id": request.owner_id, "customer_name": name})
-    return jsonify({"success": True, "deleted": result.deleted_count})
+    clean_name = name.strip()
+    print("VOICE NAME:", clean_name)
+
+    query = {
+        "shop_owner_id": request.owner_id,
+        "customer_name": {
+            "$regex": f"^{clean_name}$",
+            "$options": "i"
+        }
+    }
+
+    existing = list(transactions.find(query))
+    if not existing:
+        print("BALANCE FOUND: customer not found")
+        return jsonify({"success": False, "message": "Customer not found"}), 404
+
+    dues     = sum(t["amount"] for t in existing if t["type"] == "due")
+    payments = sum(t["amount"] for t in existing if t["type"] == "payment")
+    balance  = dues - payments
+    print("BALANCE FOUND:", balance)
+
+    result = transactions.delete_many(query)
+    return jsonify({"success": True, "deleted": result.deleted_count, "balance": balance})
 
 
 @app.route("/customers", methods=["GET"])
