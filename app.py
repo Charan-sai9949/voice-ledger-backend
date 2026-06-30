@@ -296,7 +296,14 @@ def delete_transaction(transaction_id):
 @app.route("/customer/balance/<name>", methods=["GET"])
 @require_auth
 def get_balance(name):
-    txs      = list(transactions.find({"shop_owner_id": request.owner_id, "customer_name": name}))
+    print("BALANCE REQUEST:", request.owner_id, name)
+    txs = list(transactions.find({
+    "shop_owner_id": request.owner_id,
+    "customer_name": {
+        "$regex": f"^{name.strip()}$",
+        "$options": "i"
+    }
+}))
     dues     = sum(t["amount"] for t in txs if t["type"] == "due")
     payments = sum(t["amount"] for t in txs if t["type"] == "payment")
     last     = max((t["date"] for t in txs), default=None)
@@ -306,10 +313,16 @@ def get_balance(name):
 @app.route("/customer/history/<name>", methods=["GET"])
 @require_auth
 def get_history(name):
-    txs      = list(transactions.find(
-        {"shop_owner_id": request.owner_id, "customer_name": name},
-        sort=[("created_at", -1)]
-    ))
+    txs = list(transactions.find(
+    {
+        "shop_owner_id": request.owner_id,
+        "customer_name": {
+            "$regex": f"^{name.strip()}$",
+            "$options": "i"
+        }
+    },
+    sort=[("created_at", -1)]
+))
     dues     = sum(t["amount"] for t in txs if t["type"] == "due")
     payments = sum(t["amount"] for t in txs if t["type"] == "payment")
     return jsonify({
